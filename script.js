@@ -54,21 +54,29 @@ function moveNoButton(shouldCount = false) {
     }
     
     const buttonRect = noBtn.getBoundingClientRect();
-    const buttonWidth = buttonRect.width;
-    const buttonHeight = buttonRect.height;
+    const buttonWidth = buttonRect.width || noBtn.offsetWidth;
+    const buttonHeight = buttonRect.height || noBtn.offsetHeight;
     
-    // Calculate available space (keep button ALWAYS visible and within screen)
+    // Use visual viewport on mobile so button stays in the visible screen (not under keyboard/URL bar)
+    const viewportWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+    const viewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    
     const padding = 20;
-    const maxX = window.innerWidth - buttonWidth - padding;
-    const maxY = window.innerHeight - buttonHeight - padding;
-    
-    // Ensure we have valid bounds
+    // Safe bounds so the entire button stays inside the viewport
     const minX = padding;
     const minY = padding;
+    const maxX = Math.max(minX, viewportWidth - buttonWidth - padding);
+    const maxY = Math.max(minY, viewportHeight - buttonHeight - padding);
     
-    // Random position within visible area (ensuring it's always on screen)
-    const newX = Math.max(minX, Math.min(maxX, Math.random() * (maxX - minX) + minX));
-    const newY = Math.max(minY, Math.min(maxY, Math.random() * (maxY - minY) + minY));
+    // Random position in valid range (avoid NaN when range is 0)
+    const rangeX = Math.max(0, maxX - minX);
+    const rangeY = Math.max(0, maxY - minY);
+    let newX = minX + (rangeX > 0 ? Math.random() * rangeX : 0);
+    let newY = minY + (rangeY > 0 ? Math.random() * rangeY : 0);
+    
+    // Final clamp so button never goes off-screen (left/top must keep full button in view)
+    newX = Math.max(0, Math.min(viewportWidth - buttonWidth, newX));
+    newY = Math.max(0, Math.min(viewportHeight - buttonHeight, newY));
     
     // Add moving class for smooth transition
     noBtn.classList.add('moving');
@@ -130,6 +138,29 @@ noBtn.addEventListener('touchstart', (e) => {
         moveNoButton(true); // true = count this attempt
     }
 });
+
+// Keep No button inside viewport when window/viewport is resized (e.g. rotate, keyboard, resize)
+function clampNoButtonToViewport() {
+    if (yesClicked || noBtn.style.display === 'none') return;
+    if (noBtn.style.position !== 'fixed') return;
+    const viewportWidth = window.visualViewport ? window.visualViewport.width : window.innerWidth;
+    const viewportHeight = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    const buttonWidth = noBtn.offsetWidth;
+    const buttonHeight = noBtn.offsetHeight;
+    const left = parseFloat(noBtn.style.left) || 0;
+    const top = parseFloat(noBtn.style.top) || 0;
+    const clampedLeft = Math.max(0, Math.min(viewportWidth - buttonWidth, left));
+    const clampedTop = Math.max(0, Math.min(viewportHeight - buttonHeight, top));
+    if (clampedLeft !== left || clampedTop !== top) {
+        noBtn.style.left = clampedLeft + 'px';
+        noBtn.style.top = clampedTop + 'px';
+    }
+}
+window.addEventListener('resize', clampNoButtonToViewport);
+if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', clampNoButtonToViewport);
+    window.visualViewport.addEventListener('scroll', clampNoButtonToViewport);
+}
 
 // Yes button clicked - show celebration
 yesBtn.addEventListener('click', () => {
